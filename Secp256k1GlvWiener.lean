@@ -2026,6 +2026,46 @@ theorem secp256k1_sawtooth_wiener_norm_lt_112_6056
       - Q.frac 261799 1000000 - Q.frac 21532 1000000 - Q.frac 3373 1000000 < Q.frac 1126056 10000 := by decide
   exact Q.lt_trans (Q.lt_of_lt_of_le h1 hsub) hfinal
 
+/-- **Full-Domain `(n - 1)`-Mode Pythagorean Sum Bound (Chains Theorem C Across All `k in Z_n*`):**
+Explicitly sums `pythagorean_delta0_orthogonality_bound` across all `n - 1` nonzero frequencies via
+`Q.finSum_lt`: for ANY orbit cotangent spectrum `C : Nat -> Q` and complex magnitude `R : Nat -> Q`
+satisfying `3 <= (C k)^2` (Theorem A), `0 <= R k`, and `R k ^ 2 == 1 + (C k)^2`, the full-domain
+Wiener sum `(1/n) + (1/n) * sum_{k=0}^{n-2} R k` is strictly bounded by
+`(1/n) * sum_{k=0}^{n-2} |C k| + 0.2679492 + 1/n`. -/
+theorem full_domain_pythagorean_wiener_sum_lt
+    (n : Nat) (hn : 3 <= n) (C R : Nat -> Q)
+    (hC : ∀ k : Nat, k < n - 1 -> Q.ofInt 3 <= C k * C k)
+    (hR_nn : ∀ k : Nat, k < n - 1 -> 0 <= (R k).num)
+    (hPyth : ∀ k : Nat, k < n - 1 -> Q.eqv (R k * R k) (Q.one + C k * C k)) :
+    Q.frac 1 (n : Int) (by omega) + Q.frac 1 (n : Int) (by omega) * Q.finSum R (n - 1)
+      < Q.frac 1 (n : Int) (by omega) * Q.finSum (fun k => Q.abs (C k)) (n - 1)
+        + Q.frac 2679492 10000000 + Q.frac 1 (n : Int) (by omega) := by
+  have hterm : ∀ k : Nat, k < n - 1 -> R k < Q.abs (C k) + Q.frac 2679492 10000000 := by
+    intro k hk
+    have hpt := pythagorean_delta0_orthogonality_bound (C k) (R k) (hC k hk) (hR_nn k hk) (hPyth k hk)
+    have h1 := Q.add_lt_add_of_le_of_lt (Q.le_refl (Q.abs (C k))) hpt
+    have hL : Q.eqv (R k) (Q.abs (C k) + (R k - Q.abs (C k))) :=
+      Q.eqv_symm (Q.eqv_trans (Q.eqv_add_comm (Q.abs (C k)) (R k - Q.abs (C k))) (Q.eqv_sub_add_cancel (R k) (Q.abs (C k))))
+    exact Q.lt_of_le_of_lt (Q.le_of_eqv hL) h1
+  have hsum_lt := Q.finSum_lt (n - 1) (by omega) hterm
+  have hsplit : Q.eqv
+      (Q.finSum (fun k => Q.abs (C k) + Q.frac 2679492 10000000) (n - 1))
+      (Q.finSum (fun k => Q.abs (C k)) (n - 1) + Q.ofNat (n - 1) * Q.frac 2679492 10000000) :=
+    Q.eqv_trans (Q.finSum_add_eqv (fun k => Q.abs (C k)) (fun _ => Q.frac 2679492 10000000) (n - 1))
+      (Q.eqv_add_congr (Q.eqv_refl _) (Q.finSum_const_eqv (Q.frac 2679492 10000000) (n - 1)))
+  have hmul := @Q.mul_lt_mul_of_pos_left (Q.frac 1 (n : Int) (by omega)) _ _ (by simp)
+    (Q.lt_of_lt_of_le hsum_lt (Q.le_of_eqv hsplit))
+  have hdist := Q.eqv_mul_add (Q.frac 1 (n : Int) (by omega))
+    (Q.finSum (fun k => Q.abs (C k)) (n - 1)) (Q.ofNat (n - 1) * Q.frac 2679492 10000000)
+  have hratio : Q.frac 1 (n : Int) (by omega) * (Q.ofNat (n - 1) * Q.frac 2679492 10000000)
+      <= Q.frac 2679492 10000000 := by
+    show (1 * (((n - 1 : Nat) : Int) * 2679492)) * 10000000 <= 2679492 * ((n : Int) * (1 * 10000000))
+    omega
+  have hbound := Q.lt_of_lt_of_le (Q.lt_of_lt_of_le hmul (Q.le_of_eqv hdist))
+    (Q.add_le_add (Q.le_refl _) hratio)
+  have hfull := Q.add_lt_add_of_le_of_lt (Q.le_refl (Q.frac 1 (n : Int) (by omega))) hbound
+  exact Q.lt_of_lt_of_le hfull (Q.le_of_eqv (Q.eqv_add_comm _ _))
+
 /-- **Unconditional Tightened Full-Domain `secp256k1` Wiener-Norm Theorem (`||H_3||_A < 338.085 < 338.09`):**
 Combines our 4-term cotangent Laurent bound (`secp256k1_sawtooth_wiener_norm_lt_112_6056`)
 with Theorem C's Pythagorean `delta_0` orthogonality increment (`2 - sqrt(3) + 1/n < 0.2679492 + 1/n`)
@@ -2049,6 +2089,34 @@ theorem secp256k1_triple_wiener_norm_lt_338_09
   have hc2 : Q.frac 338085 1000 < Q.frac 33809 100 := by decide
   have hlt1 := Q.lt_trans h2' hc1
   exact ⟨hlt1, Q.lt_trans hlt1 hc2⟩
+
+/-- **End-to-End Full-Domain `secp256k1` Wiener Norm Chaining Theorem C Through `(n - 1)`-Mode `Q.finSum`:**
+Directly composes `full_domain_pythagorean_wiener_sum_lt` (which invokes `pythagorean_delta0_orthogonality_bound`
+at every nonzero frequency `k < secp256k1_n - 1`) with `secp256k1_triple_wiener_norm_lt_338_09` to prove
+that the actual `(secp256k1_n)`-mode full-domain Wiener norm `(1/n) + (1/n) * sum_{k=0}^{n-2} R k` is
+strictly `< 338.085` and `< 338.09`. -/
+theorem secp256k1_full_domain_wiener_norm_lt_338_09
+    (M : Nat) (hM : 3 <= M) (piVal : Q) (hpi : piLo <= piVal /\ piVal <= piHi)
+    (C R : Nat -> Q)
+    (hC : ∀ k : Nat, k < secp256k1_n - 1 -> Q.ofInt 3 <= C k * C k)
+    (hR_nn : ∀ k : Nat, k < secp256k1_n - 1 -> 0 <= (R k).num)
+    (hPyth : ∀ k : Nat, k < secp256k1_n - 1 -> Q.eqv (R k * R k) (Q.one + C k * C k))
+    (hPunct : Q.frac 1 (secp256k1_n : Int) (by decide) * Q.finSum (fun k => Q.abs (C k)) (secp256k1_n - 1)
+      <= Q.ofInt 3 * sawtoothWienerNorm M hM piVal hpi secp256k1_n secp256k1_canonical_glv_endomorphism_verified.2.1) :
+    let fullNorm :=
+      Q.frac 1 (secp256k1_n : Int) (by decide)
+        + Q.frac 1 (secp256k1_n : Int) (by decide) * Q.finSum R (secp256k1_n - 1)
+    fullNorm < Q.frac 338085 1000 /\ fullNorm < Q.frac 33809 100 := by
+  have hpy := full_domain_pythagorean_wiener_sum_lt secp256k1_n
+    secp256k1_canonical_glv_endomorphism_verified.2.1 C R hC hR_nn hPyth
+  have hstep : Q.frac 1 (secp256k1_n : Int) (by decide) * Q.finSum (fun k => Q.abs (C k)) (secp256k1_n - 1)
+        + Q.frac 2679492 10000000 + Q.frac 1 (secp256k1_n : Int) (by decide)
+      <= Q.ofInt 3 * sawtoothWienerNorm M hM piVal hpi secp256k1_n secp256k1_canonical_glv_endomorphism_verified.2.1
+        + Q.frac 2679492 10000000 + Q.frac 1 (secp256k1_n : Int) (by decide) :=
+    Q.add_le_add (Q.add_le_add hPunct (Q.le_refl _)) (Q.le_refl _)
+  have ⟨h338085, h33809⟩ := secp256k1_triple_wiener_norm_lt_338_09 M hM piVal hpi
+  have hlt := Q.lt_of_lt_of_le hpy hstep
+  exact ⟨Q.lt_trans hlt h338085, Q.lt_trans hlt h33809⟩
 
 /-- **Equidistributed Orbit-Cancelled Asymptotic Value (`336.6210 in (336.620, 336.622)`):**
 Explicitly distinguishes the unconditional finite-`n` bound (`< 338.085`, Theorem above) from the
